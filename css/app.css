@@ -359,3 +359,36 @@ details.sec>summary::-webkit-details-marker{display:none}
 .badd{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .badd input{width:5em;padding:4px 8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---- やった？（大きなボタンで答える） ---- */
+.askbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.askbtns .primary,.askbtns .tool{align-self:stretch;padding:18px 8px;font-size:1.1rem;letter-spacing:.2em;text-align:center}
+.askbtns .tool{font-weight:500}
+#tdAsk .slotnow .what{font-size:1.35rem}
+#tdAsk .tools{gap:6px 18px}
+.backlog{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--rule-soft);padding-top:12px}
+.backlog:first-child{border-top:0;padding-top:0}
+.backlog .note b{color:var(--warn);font-weight:500}
+.clock[data-size="small"]{padding:8px 0 6px;display:grid;grid-template-columns:1fr auto;align-items:baseline;text-align:left;column-gap:10px}
+.clock[data-size="small"] .cbig{font-size:1.9rem;grid-column:2;grid-row:1}
+.clock[data-size="small"] .clabel{grid-column:1;grid-row:1}
+.clock[data-size="small"] .csub{display:none}
+.clock[data-size="small"] .cbar{grid-column:1 / -1;margin:6px 0 0}
+
+/* ---- 「今日」を軽くする ---- */
+details.slotfold,#tdKouza details.fold{border-bottom:0;padding:0}
+details.slotfold>summary,#tdKouza details.fold>summary{padding:6px 0;font-size:.8rem;color:var(--muted);letter-spacing:.12em}
+.quota .qb .tool{width:64px;padding:12px 0}
+.minis.wide .mini{padding:8px 4px}
+
+/* ---- 記録：採点 ---- */
+#saList .adetail>summary{list-style:none;display:flex;flex-direction:column;gap:3px;color:inherit;font-size:inherit;font-weight:400}
+#saList .adetail>summary::-webkit-details-marker{display:none}
+#saList .adetail[open]>summary{margin-bottom:4px}
+#saList .asub{font-size:.9rem;letter-spacing:.06em}
+.deds{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.deds li{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-items:baseline;font-size:.82rem;line-height:1.6}
+.deds li b{font-weight:500}
+.deds li span:last-child{grid-column:1 / -1;color:var(--ink)}
+.nextbox ol,.nextlist{margin:4px 0 0;padding-left:1.4em;display:flex;flex-direction:column;gap:6px;font-size:.86rem;line-height:1.6}
+.nextlist .tag{margin-right:6px}

@@ -6,11 +6,12 @@ import * as send from './send.js';
 import * as recTime from './rec-time.js';
 import * as recScores from './rec-scores.js';
 import * as recKouza from './rec-kouza.js';
+import * as recSaiten from './rec-saiten.js';
 import * as settings from './settings.js';
 import { checkAlerts } from './notify.js';
 
 const TITLES = {today: ['TODAY', '今日'], send: ['SEND', '送る'], record: ['RECORDS', '記録'], settings: ['SETTINGS', '設定']};
-const REC = {time: recTime, scores: recScores, kouza: recKouza};
+const REC = {time: recTime, scores: recScores, kouza: recKouza, saiten: recSaiten};
 
 function renderRecord() {
   if (!REC[ui.recTab]) ui.recTab = 'time';
@@ -44,7 +45,7 @@ nav.goto = show;
 
 function boot() {
   initToast();
-  today.init(); send.init(badges); recTime.init(); recScores.init(); recKouza.init();
+  today.init(); send.init(badges); recTime.init(); recScores.init(); recKouza.init(); recSaiten.init();
   settings.init(ok => { badges(); if (ok) { syncAll(); send.flush(); } });
   $('tabbar').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   $('recTabs').addEventListener('click', e => { const b = e.target.closest('[data-rec]'); if (!b) return; ui.recTab = b.dataset.rec; saveUI(); renderRecord(); });
@@ -53,17 +54,24 @@ function boot() {
     const [tab, section] = g.dataset.goto.split(':'); show(tab, section);
   });
   document.addEventListener('pointerdown', unlockAudio, {once: true});
+  // 入力欄から指を離した拍子に画面がずれて、ボタンを押したのに何も起きないことがある。押し始めたボタンを覚えておいて、その場合も押したことにする
+  let downBtn = null, downAt = 0;
+  document.addEventListener('pointerdown', e => { downBtn = e.target.closest('button, summary'); downAt = Date.now(); }, true);
+  document.addEventListener('click', e => {
+    const b = downBtn; downBtn = null;
+    if (b && e.isTrusted && Date.now() - downAt < 800 && !b.disabled && document.contains(b) && !e.target.closest('button, summary, label, a, input, select, textarea')) b.click();
+  }, true);
   onStatus(s => { $('sync').textContent = s.text; $('sync').dataset.kind = s.kind; });
   onData(src => { badges(); if (src === 'remote') renderTab(); });
 
   show(ui.tab);
   $('sync').textContent = status.text;
-  syncAll();
+  syncAll().then(() => recSaiten.refresh(true));
   window.addEventListener('online', () => sync(false));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     renderTab(); badges();
-    if (lastSyncAge() > 60000) syncAll(); // ほかの端末や前のアプリで付けた記録を取りに行く
+    if (lastSyncAge() > 60000) syncAll().then(() => recSaiten.refresh(false)); // ほかの端末や前のアプリで付けた記録を取りに行く
   });
   setInterval(() => { if (ui.tab === 'today') today.tick(); else if (ui.tab === 'record') recScores.tick(); }, 500);
   setInterval(() => { checkAlerts(); badges(); }, 10000);

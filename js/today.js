@@ -3,7 +3,7 @@ import { $, $$, toast, armed, nav, unlockAudio, beep, keepAwake } from './dom.js
 import { db, ui, saveUI, changed } from './store.js';
 import { esc, nowISO, uid, todayKey, dayKey, weekday, md, hm, dur, clock } from './util.js';
 import { slotsFor, slotState, slotSessionId, pendingDays, nowAndNext, liveTables } from './tt.js';
-import { liveSessions, liveBooks, bookInfo, COURSES, COURSE, STAGES, nextOf, setBit, flatItems } from './calc.js';
+import { liveSessions, liveBooks, bookInfo, COURSES, COURSE, STAGES, nextOf, setBit, flatItems, bitOf } from './calc.js';
 import { subj, subjName, subjColor, dotHTML, subjChips } from './shared.js';
 
 const PRESETS = [25, 50, 60, 90];
@@ -30,7 +30,7 @@ function renderSum() {
   const left = goal - tot;
   $('tdSum').innerHTML = `<div class="line"><span class="date">${md(k)}<small>（${weekday(k)}）</small></span><span class="bignum">${dur(tot)}${goal ? `<small>/ 目標 ${dur(goal)}</small>` : ''}</span></div>
     <div class="segbar" role="img" aria-label="今日の勉強時間 ${dur(tot)}">${segs}</div>
-    ${goal ? `<p class="note">${left > 0 ? `目標まであと ${dur(left)}` : '<span class="okt">今日の目標に届きました</span>'}${per.size ? '・' + [...per.entries()].sort((a, b) => b[1] - a[1]).map(([id, sec]) => `${esc(subjName(id))} ${dur(sec)}`).join('、') : ''}</p>` : ''}`;
+    ${goal ? `<p class="note">${left > 0 ? `目標まであと ${dur(left)}` : '<span class="okt">今日の目標に届きました</span>'}</p>` : ''}`;
 }
 
 // ---------- 計る ----------
@@ -43,7 +43,7 @@ function renderRun() {
   const now = Date.now(), mode = ui.mode === 'free' ? 'free' : 'tt';
   $$('#tdMode [data-mode]').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.mode === mode)); b.disabled = !!run; });
   $('tdFree').hidden = !!run || mode !== 'free';
-  $('memoField').hidden = !run && mode === 'tt';
+  $('memoField').hidden = !run;
   let slotHTML = '', btns = '';
   if (run) {
     if (run.slot) slotHTML = slotBlock({...run.slot, subjectId: run.subjectId, memo: ''}, '時間割のコマ');
@@ -78,7 +78,7 @@ function renderRun() {
   $('tdSlot').innerHTML = slotHTML; $('tdSlot').hidden = !slotHTML;
   $('clock').hidden = !run && mode === 'tt' && !liveTables(db.tt).length;
   $('runBtns').innerHTML = btns;
-  $('awakeRow').hidden = !('wakeLock' in navigator);
+  $('awakeRow').hidden = !run || !('wakeLock' in navigator);
   $('awake').checked = !!ui.awake;
   if (run && document.activeElement !== $('runMemo')) $('runMemo').value = run.memo || '';
   tick(true);
@@ -117,7 +117,7 @@ export function tick(force) {
     const isT = ui.runMode === 'timer';
     L.textContent = isT ? 'タイマー' : '経過'; B.textContent = isT ? clock((+ui.timerMin || 0) * 60000) : '0:00'; S.textContent = '';
   }
-  C.dataset.state = state;
+  C.dataset.state = state; C.dataset.size = run ? '' : 'small';
   $('clockBar').hidden = bar == null; if (bar != null) $('clockFill').style.width = bar.toFixed(1) + '%';
   document.title = title;
 }
@@ -193,45 +193,78 @@ function stateHTML(x, slot) {
   if (x.st === 'skip') return `<b>やってない</b>`;
   if (x.st === 'run') return `<b>計った</b>${x.sec >= 60 ? dur(x.sec) : ''}`;
   if (x.st === 'now') return `<span class="tag">いま</span>`;
+  if (x.st === 'pending') return `<span class="tag warn">まだ</span>`;
   return '';
 }
 function slotRow(dayK, slot, x) {
-  const k = keyOf(dayK, slot.id), edit = editing.has(k), open = x.st === 'pending' || edit;
+  const k = keyOf(dayK, slot.id), edit = editing.has(k), open = edit;
   const actual = x.st === 'done' && x.subjectId && x.subjectId !== slot.subjectId;
   const sid = actual ? x.subjectId : slot.subjectId;
   let acts = '';
   if (open) {
     acts = `<div class="acts"><button type="button" class="tool fill" data-sact="done">やった</button><button type="button" class="tool" data-sact="skip">やってない</button><button type="button" class="tool" data-sact="alt" aria-expanded="${altFor === k}">科目が違う</button>${edit ? `<button type="button" class="tool" data-sact="clear">印を外す</button>` : ''}${altFor === k ? `<div class="chips" role="radiogroup" aria-label="やった科目">${subjChips(null, 'data-alt')}</div>` : ''}</div>`;
   }
-  const canEdit = x.st === 'done' || x.st === 'skip' || x.st === 'run';
+  const canEdit = x.st === 'done' || x.st === 'skip' || x.st === 'run' || x.st === 'pending';
+  const editLabel = edit ? '閉じる' : x.st === 'pending' ? '答える' : '直す';
   return `<li class="slot" data-st="${x.st}" data-day="${dayK}" data-slot="${esc(slot.id)}">
     <span class="tm">${slotLine(slot)}</span>
     <span class="sj">${dotHTML(sid)}${esc(subjName(sid))}${actual ? `<small>予定は${esc(subjName(slot.subjectId))}</small>` : slot.memo ? `<small>${esc(slot.memo)}</small>` : ''}</span>
-    <span class="st">${stateHTML(x, slot)}${canEdit ? `<button type="button" class="linkbtn" data-sact="edit">${edit ? '閉じる' : '直す'}</button>` : ''}</span>${acts}</li>`;
+    <span class="st">${stateHTML(x, slot)}${canEdit ? `<button type="button" class="linkbtn" data-sact="edit">${editLabel}</button>` : ''}</span>${acts}</li>`;
 }
 function renderSlots() {
   const box = $('tdSlots');
   if (!liveTables(db.tt).length) { box.hidden = true; box.innerHTML = ''; return; }
   const now = Date.now(), today = todayKey(), sessions = db.study.sessions;
-  const past = pendingDays(db.tt, sessions, now, 6).filter(d => d.dayK !== today);
   let html = '';
-  if (past.length) {
-    html += `<div class="chead"><span>前の日の、答えていないコマ</span><span class="num warnt">${past.reduce((t, d) => t + d.slots.length, 0)}</span></div>`;
-    html += past.map(d => `<div class="dayhead"><span>${md(d.dayK)}（${weekday(d.dayK)}）・${d.slots.length}コマ</span><span class="tools"><button type="button" class="tool fill" data-bulk="done" data-day="${d.dayK}">全部やった</button><button type="button" class="tool" data-bulk="skip" data-day="${d.dayK}">全部やってない</button></span></div>
-      <details class="fold"${d.slots.some(s => editing.has(keyOf(d.dayK, s.id)) || altFor === keyOf(d.dayK, s.id)) || openDays.has(d.dayK) ? ' open' : ''} data-pastday="${d.dayK}"><summary>1コマずつ答える</summary><ul class="slots">${d.slots.map(s => slotRow(d.dayK, s, {st: 'pending', sec: 0})).join('')}</ul></details>`).join('');
-  }
   const rows = slotsFor(db.tt, today).map(s => ({s, x: slotState(db.tt, sessions, today, s, now)}));
   if (rows.length) {
     const ok = rows.filter(r => r.x.st === 'done' || r.x.st === 'run').length, ended = rows.filter(r => r.s.endMs <= now).length;
     html += `<div class="chead"><span>今日のコマ</span><span class="num">${ok}<small>コマやった${ended ? `（終わった${ended}コマのうち）` : ''}・全${rows.length}コマ</small></span></div>
       <div class="daystrip" role="img" aria-label="今日のコマの進み具合">${rows.map(r => `<i data-st="${r.x.st}" style="--w:${r.s.full}" title="${slotLine(r.s)} ${esc(subjName(r.s.subjectId))}"></i>`).join('')}</div>
-      <ul class="slots">${rows.map(r => slotRow(today, r.s, r.x)).join('')}</ul>`;
+      <details class="fold slotfold" id="slotFold"${slotsOpen || rows.some(r => editing.has(keyOf(today, r.s.id))) ? ' open' : ''}><summary>コマの一覧と直し</summary><ul class="slots">${rows.map(r => slotRow(today, r.s, r.x)).join('')}</ul></details>`;
   } else {
     html += `<div class="chead"><span>今日のコマ</span></div><p class="note">今日（${weekday(today)}曜）の時間割にはコマがありません。</p>`;
   }
   box.innerHTML = html; box.hidden = false;
 }
 const openDays = new Set();
+let slotsOpen = false, kouzaOpen = false;
+
+// ---------- やった？（終わったコマに、1つずつ大きなボタンで答える） ----------
+let askAlt = false, backOpen = false;
+function askState() {
+  const now = Date.now(), today = todayKey();
+  const all = liveTables(db.tt).length ? pendingDays(db.tt, db.study.sessions, now, 6) : [];
+  return {today, cur: (all.find(d => d.dayK === today) || {slots: []}).slots, past: all.filter(d => d.dayK !== today)};
+}
+function renderAsk() {
+  const box = $('tdAsk'), {today, cur, past} = askState();
+  if (!cur.length && !past.length) { box.hidden = true; box.innerHTML = ''; askAlt = false; return; }
+  let html = '';
+  if (cur.length) {
+    const s = cur[0];
+    html += `<div class="chead"><span>このコマ、やった？</span><span class="num">${cur.length > 1 ? `あと ${cur.length}<small>コマ</small>` : ''}</span></div>
+      <div class="slotnow" data-day="${today}" data-slot="${esc(s.id)}"><span class="when">${slotLine(s)}</span><span class="what">${dotHTML(s.subjectId)}${esc(subjName(s.subjectId))}${s.memo ? `<small>${esc(s.memo)}</small>` : ''}</span></div>
+      <div class="askbtns"><button type="button" class="primary big" data-ask="done">やった</button><button type="button" class="tool big" data-ask="skip">やってない</button></div>
+      <div class="tools"><button type="button" class="linkbtn" data-ask="alt" aria-expanded="${askAlt}">ほかの科目をやった</button>${cur.length > 1 ? `<button type="button" class="linkbtn" data-ask="alldone">ここまでの${cur.length}コマは全部やった</button>` : ''}</div>
+      ${askAlt ? `<div class="chips" role="radiogroup" aria-label="やった科目">${subjChips(null, 'data-askalt')}</div>` : ''}`;
+  }
+  if (past.length) {
+    const n = past.reduce((t, d) => t + d.slots.length, 0), first = past[past.length - 1].dayK, last = past[0].dayK;
+    html += `<div class="backlog"><p class="note"><b>${first === last ? md(first) : `${md(first)}〜${md(last)}`}</b> の ${n}コマに答えていません。</p>
+      <div class="tools"><button type="button" class="tool" data-bulkall="skip">全部「やってない」にする</button><button type="button" class="linkbtn" data-ask="back" aria-expanded="${backOpen}">${backOpen ? '閉じる' : '1日ずつ答える'}</button></div>
+      ${backOpen ? past.map(d => `<div class="dayhead"><span>${md(d.dayK)}（${weekday(d.dayK)}）・${d.slots.length}コマ</span><span class="tools"><button type="button" class="tool fill" data-bulk="done" data-day="${d.dayK}">全部やった</button><button type="button" class="tool" data-bulk="skip" data-day="${d.dayK}">全部やってない</button></span></div>
+        <details class="fold"${d.slots.some(x => editing.has(keyOf(d.dayK, x.id))) || openDays.has(d.dayK) ? ' open' : ''} data-pastday="${d.dayK}"><summary>1コマずつ答える</summary><ul class="slots">${d.slots.map(x => slotRow(d.dayK, x, {st: 'pending', sec: 0})).join('')}</ul></details>`).join('') : ''}</div>`;
+  }
+  box.innerHTML = html; box.hidden = false;
+}
+function answer(dayK, slot, kind, subjectId) {
+  const names = kind === 'skip' ? markSkip(dayK, slot) : markDone(dayK, slot, subjectId);
+  if (names.length) changed(...names);
+  askAlt = false; render();
+  const what = kind === 'skip' ? 'やってない' : 'やった';
+  toast(`${slotLine(slot)} ${subjName(subjectId || slot.subjectId)} を「${what}」にしました`, () => { const n = markClear(dayK, slot); if (n.length) changed(...n); render(); });
+}
 export function pendingCount() {
   if (!liveTables(db.tt).length) return 0;
   return pendingDays(db.tt, db.study.sessions, Date.now(), 6).reduce((t, d) => t + d.slots.length, 0);
@@ -248,9 +281,9 @@ function renderBooks() {
   else if (!bs.length) html += `<p class="note okt">教材は全部終わっています。</p>`;
   else html += bs.map(({b, x}) => {
     const u = esc(b.unit), pc = Math.min(100, x.done * 100 / (b.total || 1));
-    const q = x.late ? `<b class="bad">締め切りを過ぎています</b>（残り ${x.rest}${u}）` : !x.todayLeft ? `<b class="ok">今日の分は終わり</b>（今日 ${x.doneToday}${u}）` : `<b>今日あと ${x.todayLeft}${u}</b>（ノルマ ${x.quota}・やった ${x.doneToday}）`;
-    return `<div class="quota" data-bid="${b.id}"><span class="qn">${dotHTML(b.subjectId)}${esc(b.name)}</span><span class="qb"><button type="button" class="tool" data-add="-1" aria-label="${esc(b.name)}を1${u}減らす">−</button><button type="button" class="tool fill" data-add="1" aria-label="${esc(b.name)}を1${u}進める">＋1</button></span>
-      <span class="qs">${q}・全体 ${x.done}/${b.total}${u}・締め切り ${md(b.deadline)}</span><div class="bar"><i style="width:${pc}%;background:${subjColor(b.subjectId)}"></i></div></div>`;
+    const q = x.late ? `<b class="bad">締め切りを過ぎています</b>` : !x.todayLeft ? `<b class="ok">今日の分は終わり</b>` : `<b>今日あと ${x.todayLeft}${u}</b>`;
+    return `<div class="quota" data-bid="${b.id}"><span class="qn">${dotHTML(b.subjectId)}${esc(b.name)}</span><span class="qb"><button type="button" class="tool fill" data-add="1" aria-label="${esc(b.name)}を1${u}進める">＋1</button></span>
+      <span class="qs">${q}・${x.done}/${b.total}${u}・${md(b.deadline)}まで</span><div class="bar"><i style="width:${pc}%;background:${subjColor(b.subjectId)}"></i></div></div>`;
   }).join('');
   $('tdBooks').innerHTML = html;
 }
@@ -261,23 +294,27 @@ function addProgress(id, n) {
   if (e) e.n += n; else b.log.push({d: k, n});
   if (e && e.n === 0) b.log = b.log.filter(x => x !== e);
   b.updatedAt = nowISO(); changed('study'); renderBooks();
+  if (n > 0) toast(`${b.name} を ${n}${b.unit} 進めました`, () => addProgress(id, -n));
 }
 
 // ---------- 講座の次の1本 ----------
 function renderKouza() {
   const items = db.kouza.items, hide = new Set(ui.hideCourses || []);
-  const rows = [];
-  for (const c of COURSES) {
-    if (hide.has(c.id)) continue;
+  const row = (c, st, it) => `<li class="next"><span class="stg ${st.k}">${st.name}</span><span class="nm">${c.num ? `${String(it.n).padStart(3, '0')} ` : ''}${esc(it.label)}<small>${esc(c.name)}${c.num ? '・' + esc(it.section) : ''}</small></span><button type="button" class="tool" data-kz="${c.id}:${it.n}:${st.bit}">${st.act}</button></li>`;
+  const shown = COURSES.filter(c => !hide.has(c.id));
+  const started = c => flatItems(c).some(x => bitOf(items, c.id, x.n));
+  const main = [], rest = [], any = shown.some(started);
+  for (const c of shown) {
+    const isMain = any ? started(c) : c === shown[0];
     for (const st of STAGES) {
-      const it = nextOf(items, c, st.bit);
-      if (!it) continue;
-      rows.push(`<li class="next"><span class="stg ${st.k}">${st.name}</span><span class="nm">${c.num ? `${String(it.n).padStart(3, '0')} ` : ''}${esc(it.label)}<small>${esc(c.name)}${c.num ? '・' + esc(it.section) : ''}</small></span><button type="button" class="tool" data-kz="${c.id}:${it.n}:${st.bit}">${st.act}</button></li>`);
+      const it = nextOf(items, c, st.bit); if (!it) continue;
+      (isMain && st.bit === 1 ? main : rest).push(row(c, st, it));
     }
   }
-  const shown = COURSES.filter(c => !hide.has(c.id)).length;
-  $('tdKouza').innerHTML = `<div class="chead"><span>講座の次の1本</span><button type="button" class="linkbtn" data-goto="record:kouza">全部の表</button></div>` +
-    (rows.length ? `<ul class="nexts">${rows.join('')}</ul>` : shown ? `<p class="note okt">出している講座は全部終わっています。</p>` : `<p class="note">「今日」に出す講座がありません。<button type="button" class="linkbtn" data-goto="settings:kouza">設定で選ぶ</button></p>`);
+  $('tdKouza').innerHTML = `<div class="chead"><span>次に見る講座</span><button type="button" class="linkbtn" data-goto="record:kouza">全部の表</button></div>` +
+    (main.length ? `<ul class="nexts">${main.join('')}</ul>` : '') +
+    (rest.length ? `<details class="fold" id="kouzaFold"${kouzaOpen ? ' open' : ''}><summary>演習・復習と、ほかの講座</summary><ul class="nexts">${rest.join('')}</ul></details>` : '') +
+    (!main.length && !rest.length ? (shown.length ? `<p class="note okt">出している講座は全部終わっています。</p>` : `<p class="note">「今日」に出す講座がありません。<button type="button" class="linkbtn" data-goto="settings:kouza">設定で選ぶ</button></p>`) : '');
 }
 function markKouza(cid, n, bit) {
   const c = COURSE[cid]; if (!c) return;
@@ -289,7 +326,7 @@ function markKouza(cid, n, bit) {
 
 // ---------- まとめ ----------
 export function render() {
-  renderSum(); renderRun(); renderSlots(); renderBooks(); renderKouza();
+  renderSum(); renderAsk(); renderRun(); renderSlots(); renderBooks(); renderKouza();
 }
 export function init() {
   $('tdMode').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (!b || run) return; ui.mode = b.dataset.mode; saveUI(); $('runMsg').textContent = ''; renderRun(); });
@@ -312,8 +349,31 @@ export function init() {
   $('runMemo').addEventListener('input', () => { if (run) { run.memo = $('runMemo').value; saveRun(); } });
   $('awake').addEventListener('change', () => { ui.awake = $('awake').checked; saveUI(); keepAwake(wantAwake()); });
 
-  $('tdSlots').addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.pastday) { d.open ? openDays.add(d.dataset.pastday) : openDays.delete(d.dataset.pastday); } }, true);
-  $('tdSlots').addEventListener('click', e => {
+  const onToggle = e => { const d = e.target; if (d.id === 'slotFold') slotsOpen = d.open; if (d.id === 'kouzaFold') kouzaOpen = d.open; if (d.dataset && d.dataset.pastday) { d.open ? openDays.add(d.dataset.pastday) : openDays.delete(d.dataset.pastday); } };
+  const onSlotsClick = e => {
+    const ask = e.target.closest('[data-ask]'), askalt = e.target.closest('[data-askalt]');
+    if (ask || askalt) {
+      const {today, cur} = askState(), s = cur[0];
+      if (ask && ask.dataset.ask === 'back') { backOpen = !backOpen; renderAsk(); return; }
+      if (!s) { renderAsk(); return; }
+      if (askalt) { answer(today, s, 'done', askalt.dataset.askalt); return; }
+      const act = ask.dataset.ask;
+      if (act === 'alt') { askAlt = !askAlt; renderAsk(); return; }
+      if (act === 'done' || act === 'skip') { answer(today, s, act); return; }
+      if (act === 'alldone') {
+        if (!armed(ask, `${cur.length}コマを「やった」にする`)) return;
+        const names = new Set(); cur.forEach(x => markDone(today, x).forEach(n => names.add(n)));
+        if (names.size) changed(...names); render();
+      }
+      return;
+    }
+    const bulkAll = e.target.closest('[data-bulkall]');
+    if (bulkAll) {
+      const {past} = askState(), n = past.reduce((t, d) => t + d.slots.length, 0);
+      if (!n || !armed(bulkAll, `もう一度押すと、${n}コマを「やってない」にします`)) return;
+      const names = new Set(); past.forEach(d => d.slots.forEach(x => markSkip(d.dayK, x).forEach(m => names.add(m))));
+      if (names.size) changed(...names); backOpen = false; render(); return;
+    }
     const bulk = e.target.closest('[data-bulk]');
     if (bulk) {
       const d = bulk.dataset.day, now = Date.now();
@@ -333,8 +393,8 @@ export function init() {
     if (alt) names = markDone(d, slot, alt.dataset.alt);
     else {
       const b = e.target.closest('[data-sact]'); if (!b) return; const act = b.dataset.sact;
-      if (act === 'edit') { editing.has(k) ? editing.delete(k) : editing.add(k); if (altFor === k) altFor = null; renderSlots(); return; }
-      if (act === 'alt') { altFor = altFor === k ? null : k; renderSlots(); return; }
+      if (act === 'edit') { editing.has(k) ? editing.delete(k) : editing.add(k); if (altFor === k) altFor = null; renderAsk(); renderSlots(); return; }
+      if (act === 'alt') { altFor = altFor === k ? null : k; renderAsk(); renderSlots(); return; }
       if (act === 'done') names = markDone(d, slot);
       if (act === 'skip') names = markSkip(d, slot);
       if (act === 'clear') names = markClear(d, slot);
@@ -343,7 +403,9 @@ export function init() {
     editing.delete(k); if (altFor === k) altFor = null;
     if (names.length) changed(...names);
     render();
-  });
+  };
+  for (const id of ['tdAsk', 'tdSlots']) { $(id).addEventListener('click', onSlotsClick); $(id).addEventListener('toggle', onToggle, true); }
+  $('tdKouza').addEventListener('toggle', onToggle, true);
   $('tdBooks').addEventListener('click', e => { const a = e.target.closest('[data-add]'); if (!a) return; addProgress(a.closest('[data-bid]').dataset.bid, +a.dataset.add); });
   $('tdKouza').addEventListener('click', e => { const b = e.target.closest('[data-kz]'); if (!b) return; const [cid, n, bit] = b.dataset.kz.split(':'); markKouza(cid, +n, +bit); });
 

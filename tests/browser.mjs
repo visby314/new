@@ -125,8 +125,10 @@ scenes.timetable = async () => {
   await t.shot('12-today-pending');
   check(errors, (await page.locator('#tdSlots li.slot[data-st="pending"]').count()) === 2, '9:10 の時点で、終わった2コマが「答えていない」');
   check(errors, (await text(page, '#badgeToday')) === '2', 'タブの数字が2');
-  await page.locator('#tdSlots li.slot[data-st="pending"]').first().locator('[data-sact="done"]').click();
-  await page.locator('#tdSlots li.slot[data-st="pending"]').first().locator('[data-sact="skip"]').click();
+  check(errors, /このコマ、やった？/.test(await text(page, '#tdAsk')) && /6:00–7:30/.test(await text(page, '#tdAsk')), '終わったコマを1つずつ聞く');
+  await page.click('#tdAsk [data-ask="done"]');
+  await page.click('#tdAsk [data-ask="skip"]');
+  check(errors, await page.isHidden('#tdAsk'), '答え終わると、聞くカードが消える');
   await t.settle();
   check(errors, /1時間30分/.test(await text(page, '#tdSum')), '「やった」で今日の合計が1時間30分');
   let log = hub.json('records/study-log.json');
@@ -147,6 +149,7 @@ scenes.timetable = async () => {
   check(errors, R && Math.abs(R.sec - 1800) < 5, 'コマを計った記録が30分');
   check(errors, (await page.locator('#tdSlots li.slot[data-st="run"]').count()) === 1, '計ったコマは「計った」になる');
   // 科目が違う：2コマ目（やってない）を直して、英語でやったことにする
+  await page.click('#slotFold > summary');
   const row = page.locator('#tdSlots li.slot[data-st="skip"]');
   await row.locator('[data-sact="edit"]').click();
   await page.locator('#tdSlots li.slot[data-st="skip"] [data-sact="alt"]').click();
@@ -176,9 +179,9 @@ scenes.flows = async () => {
   await page.click('#subjChips [data-subj="butsuri"]');
   await page.click('#runModes [data-rmode="timer"]');
   await page.click('#presets [data-min="25"]');
-  await page.fill('#runMemo', 'ハイレベル物理 3');
   await t.shot('20-free-timer');
   await page.click('#runBtns [data-act="start-free"]');
+  await page.fill('#runMemo', 'ハイレベル物理 3');
   await page.clock.fastForward(10 * 60000); await t.settle(600);
   await t.shot('21-free-running', false);
   await page.clock.fastForward(16 * 60000); await t.settle(2500);
@@ -191,6 +194,8 @@ scenes.flows = async () => {
   check(errors, log.books[0].log.some(x => x.d === '2026-11-11' && x.n === 1), 'ノルマ＋1 が books の log に入る');
   check(errors, /今日あと 1題/.test(await text(page, '#tdBooks')), '今日あと1題になる');
   // --- 講座：見た → 取り消す → もう一度 ---
+  check(errors, (await page.locator('#tdKouza > .nexts .next').count()) === 1, '講座は、進めている講座の次の1本だけ出す');
+  await page.click('#kouzaFold > summary');
   await page.locator('#tdKouza [data-kz="kagaku:1:1"]').click();
   check(errors, /ハイレベル化学2/.test(await text(page, '#tdKouza')), '見たを押すと次の1本に進む');
   await page.click('#toastUndo');
@@ -269,7 +274,7 @@ scenes.flows = async () => {
   await page.click('#tdBooks [data-add="1"]'); await t.settle(2500);
   const fin = hub.json('records/study-log.json');
   check(errors, fin.sessions.some(s => s.id === 'other-device-1') && fin.books.some(b => b.log.some(x => x.d === '2026-11-11' && x.n >= 2)), '別の端末の記録と自分の変更が両方残る');
-  check(errors, /化学 30分/.test(await text(page, '#tdSum')), '別の端末の記録が画面に出る');
+  check(errors, (await page.locator('#tdSum .segbar i[title^="化学 30分"]').count()) === 1, '別の端末の記録が画面に出る');
   fs.mkdirSync(path.join(OUT, 'records2'), {recursive: true});
   for (const f of ['study-log.json', 'kouza.json', 'scores.json']) fs.writeFileSync(path.join(OUT, 'records2', f), hub.read('records/' + f));
   if (errors.length) console.log('ERRORS', errors);
@@ -352,6 +357,62 @@ scenes.alerts = async () => {
   const r = await page.evaluate(async () => { const tt = await import('./js/tt.js'), st = await import('./js/store.js'); return [tt.slotsFor(st.db.tt, '2026-11-26')[0].subjectId, tt.slotsFor(st.db.tt, '2026-12-03')[0].subjectId]; });
   check(errors, r[0] === 'sugaku' && r[1] === 'kyote', '切り替え日から新しい時間割になる');
   await t.shot('51-tt-two');
+  if (errors.length) console.log('ERRORS', errors);
+  await t.close();
+  return errors;
+};
+
+// 採点：答案を送る → （Claudeが採点したことにする）→ 記録にまとまる → 過去問の記録に入る
+scenes.grade = async () => {
+  const t = await open(), {page, hub, errors} = t;
+  await t.settle();
+  await t.tab('send');
+  await page.click('#sendModes [data-smode="grade"]');
+  await page.selectOption('#gExam', 'todai'); await page.selectOption('#gSubj', 'sugaku'); await page.selectOption('#gLabel', '2020年度');
+  await page.click('#gParts [data-gpart="第1問"]'); await page.click('#gParts [data-gpart="第2問"]');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNkYPhfz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64');
+  await page.setInputFiles('#ph-problem', {name: 'p.png', mimeType: 'image/png', buffer: png});
+  await page.click('#sendBtn');
+  check(errors, /自分の答案/.test(await text(page, '#sendMsg')), '答案の写真がないと送れない');
+  await page.setInputFiles('#ph-mine', [{name: 'm1.png', mimeType: 'image/png', buffer: png}, {name: 'm2.png', mimeType: 'image/png', buffer: png}]);
+  let waited = 0; for (; waited < 50 && (await page.locator('#th-mine img').count()) < 2; waited++) { await page.waitForTimeout(200); await page.clock.runFor(200); }
+  console.log('  (写真の読み込み待ち', waited, '回)');
+  await page.fill('#gMinutes', '50');
+  await t.shot('60-grade-form'); await page.waitForTimeout(400);
+  await page.click('#sendBtn'); // 入力欄に入ったまま押す（画面がずれても送れること）
+  for (let i = 0; i < 40 && ![...hub.files.keys()].some(k => /^saiten\/inbox\/.*\/meta\.json$/.test(k)); i++) await page.waitForTimeout(200);
+  const mp = [...hub.files.keys()].find(k => /^saiten\/inbox\/.*\/meta\.json$/.test(k)), meta = mp && hub.json(mp);
+  check(errors, meta && meta.type === 'saiten' && meta.subject === '数学' && meta.exam.examId === 'todai' && meta.exam.label === '2020年度' && meta.parts.join() === '第1問,第2問' && meta.minutes === 50 && meta.files.mine.length === 2 && meta.source === '東大2次 2020年度 数学 第1問・第2問', '答案が saiten/inbox に届く');
+  check(errors, ![...hub.files.keys()].some(k => /^inbox\/2026111[15]-/.test(k) && !k.includes('cssa')), '受け箱（Anki用）には入らない');
+  // Claude が採点して push したことにする
+  const id = meta.id;
+  hub.put('saiten/results.json', JSON.stringify({v: 1, results: [
+    {id, createdAt: meta.createdAt, gradedAt: '2026-11-11T03:00:00.000Z', subject: '数学', source: meta.source, exam: meta.exam, minutes: 50, memo: '', basis: 'rules/saiten/sugaku.md の推定配点（各20点）', checkedAgainst: 'Claudeが解いた結果',
+      parts: [{name: '第1問', score: 12, max: 20, hi: 14}, {name: '第2問', score: 6, max: 20}],
+      deductions: [{part: '第1問', where: '(2)', pts: 3, tag: '論理', why: '必要条件で絞ったあと、十分性を確かめていない'}, {part: '第1問', where: '(3)', pts: 5, tag: '条件', why: '定義域を確かめていない'}, {part: '第2問', where: '(1)', pts: 14, tag: '時間', why: '方針を立てたところで終わっている'}],
+      next: ['同値でない変形をしたら、最後に逆を確かめる行を書く', '置き換えた文字の範囲を最初に書く'], holds: [], comment: '2題で 18/40'},
+    {id: '20261105-100000-aaaa', createdAt: '2026-11-05T01:00:00.000Z', subject: '数学', source: '河野塾 数B 演習2-4', exam: null, minutes: 20, memo: '', basis: '20点満点として採点', checkedAgainst: '解答（answer-1.jpg）',
+      parts: [{name: '全体', score: 9, max: 20}], deductions: [{part: '全体', where: '', pts: 6, tag: '計算', why: '符号の誤り'}, {part: '全体', where: '', pts: 5, tag: '条件', why: 'n=1 の場合を別に確かめていない'}], next: ['漸化式を解いたら n=1,2 を代入して確かめる'], holds: [], comment: ''},
+    {id: '20261108-100000-bbbb', createdAt: '2026-11-08T01:00:00.000Z', subject: '物理', source: 'ハイレベル物理 3', exam: null, minutes: 30, memo: '', basis: '20点満点として採点', checkedAgainst: '解答（answer-1.jpg）',
+      parts: [{name: '全体', score: 8, max: 20}], deductions: [{part: '全体', where: '(2)', pts: 4, tag: '表記', why: '単位がない'}, {part: '全体', where: '(3)', pts: 8, tag: '知識', why: '力のつり合いと運動方程式を取り違えた'}], next: ['数値の答えには単位を書く'], holds: ['(4)：写真の下半分が読めない'], comment: ''},
+  ]}, null, 1));
+  await t.tab('record'); await page.click('#recTabs [data-rec="saiten"]');
+  await page.click('#saStatus [data-sa="reload"]');
+  await page.waitForTimeout(800); await t.settle(2500); await page.waitForTimeout(500);
+  check(errors, (await page.locator('#saList .att').count()) === 3, '採点が3件並ぶ');
+  check(errors, /条件/.test(await text(page, '#saTags .plist li:first-child')) || /時間/.test(await text(page, '#saTags .plist li:first-child')), '減点の原因を数える');
+  check(errors, /置き換えた文字の範囲/.test(await text(page, '#saNext')), '次に気をつけることが上に出る');
+  await page.locator('#saList .att summary').first().click();
+  await t.shot('61-grade-results');
+  const A = hub.json('records/scores.json').attempts.find(a => (a.grades || []).includes(id));
+  check(errors, A && A.id === 'g-' + id && A.examId === 'todai' && A.subjectId === 'sugaku' && A.label === '2020年度' && A.scores[0] === 12 && A.scores[1] === 6 && A.scores[2] === null && A.minutes === 50, '過去問の記録に点数が入る');
+  await page.click('#saFilter [data-sasubj="数学"]');
+  check(errors, (await page.locator('#saList .att').count()) === 2 && /得点率の推移（数学）/.test(await text(page, '#saTrend')), '科目で絞れる');
+  // 開き直しても二重に入らない
+  await page.reload(); await t.settle(3000);
+  check(errors, hub.json('records/scores.json').attempts.filter(a => (a.grades || []).includes(id)).length === 1, '開き直しても二重に入らない');
+  await page.click('#recTabs [data-rec="scores"]'); await t.settle(300);
+  await t.shot('62-grade-scores');
   if (errors.length) console.log('ERRORS', errors);
   await t.close();
   return errors;

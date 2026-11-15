@@ -185,3 +185,14 @@ export async function sync(only = true) {
 }
 export const syncAll = () => sync(false);
 export const lastSyncAge = () => Date.now() - lastFull;
+
+// 読むだけのファイル（Claudeが書く saiten/results.json など）。無ければ null
+export async function readJSON(path) { return (await getFile(path)).json; }
+// フォルダの中のフォルダの数（受け箱や採点待ちの件数）
+export async function countDirs(path) {
+  const r = await api('/contents/' + path, {cache: 'no-store'});
+  if (r.status === 404) return 0;
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return Array.isArray(j) ? j.filter(x => x.type === 'dir').length : 0;
+}

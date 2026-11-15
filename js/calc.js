@@ -142,3 +142,37 @@ export const liveAttempts = scores => scores.attempts.filter(a => !a.deleted);
 export const yearKey = l => { const m = String(l).match(/(\d{4})/); return m ? +m[1] : -1; };
 export const newestAttempt = xs => xs.slice().sort((x, y) => y.date.localeCompare(x.date) || y.updatedAt.localeCompare(x.updatedAt))[0];
 export const rate = a => pct(sumOf(a), maxOf(a.parts));
+
+// 採点の送り口で使う：年度の一覧（新しい順）と、試験の科目名 → 採点基準の科目
+const TOP_YEAR_ = (() => { const d = new Date(); return d.getMonth() >= 2 ? d.getFullYear() : d.getFullYear() - 1; })();
+export const examYears = eid => { const from = eid === 'kyote' ? 2021 : 1990, out = []; for (let y = TOP_YEAR_; y >= from; y--) out.push(eid === 'kyote' ? `${y}年度 本試` : `${y}年度`); return out; };
+export const ruleSubject = n => /数/.test(n) ? '数学' : /物理/.test(n) ? '物理' : /化学/.test(n) ? '化学' : /英/.test(n) ? '英語' : /国/.test(n) ? '国語' : 'その他';
+
+// ---------- Claudeの採点（saiten/results.json） ----------
+export const DTAGS = ['論理', '条件', '計算', '知識', '読み違い', '表記', '時間'];
+export const gradedParts = r => (r.parts || []).filter(p => p.score != null);
+export const rScore = r => gradedParts(r).reduce((t, p) => t + p.score, 0);
+export const rMax = r => gradedParts(r).reduce((t, p) => t + p.max, 0);
+export const rHi = r => gradedParts(r).reduce((t, p) => t + (p.hi != null ? p.hi : p.score), 0);
+// 採点結果を過去問の得点記録に入れる。同じ年度・科目で採点から作った記録があれば、空いている大問に足す。変えたら true
+export function importGrades(scores, results, stamp, newId) {
+  let changed = false;
+  const seen = new Set(scores.attempts.flatMap(a => a.grades || []));
+  for (const r of results) {
+    if (!r.exam || seen.has(r.id)) continue;
+    const ex = scores.exams.find(e => e.id === r.exam.examId), sj = ex && ex.subjects.find(x => x.id === r.exam.subjectId);
+    const ps = gradedParts(r);
+    if (!sj || !ps.length || ps.some(p => !sj.parts.some(q => q.name === p.name))) continue;
+    let a = scores.attempts.find(x => !x.deleted && x.grades && x.examId === ex.id && x.subjectId === sj.id && x.label === r.exam.label
+      && ps.every(p => { const i = x.parts.findIndex(q => q.name === p.name); return i >= 0 && x.scores[i] == null; }));
+    if (!a) {
+      a = {id: newId(r), examId: ex.id, subjectId: sj.id, examName: ex.name, subjectName: sj.name, label: r.exam.label, date: String(r.createdAt || stamp).slice(0, 10),
+        parts: sj.parts.map(q => ({...q})), scores: sj.parts.map(() => null), minutes: null, memo: 'Claudeの採点', grades: [], updatedAt: stamp};
+      scores.attempts.push(a);
+    }
+    for (const p of ps) { const i = a.parts.findIndex(q => q.name === p.name); a.parts[i].max = p.max; a.scores[i] = p.score; }
+    if (r.minutes) a.minutes = (a.minutes || 0) + r.minutes;
+    a.grades.push(r.id); a.updatedAt = stamp; seen.add(r.id); changed = true;
+  }
+  return changed;
+}

@@ -30,6 +30,8 @@
   <section class="view" id="view-today">
     <div class="tdsum" id="tdSum"></div>
 
+    <div class="card" id="tdAsk" hidden></div>
+
     <div class="card" id="tdRun">
       <div class="minis wide" id="tdMode" role="radiogroup" aria-label="計り方">
         <button type="button" class="mini" role="radio" data-mode="tt" aria-checked="true">時間割</button>
@@ -67,15 +69,32 @@
 
   <!-- ================= 送る ================= -->
   <section class="view" id="view-send" hidden>
+    <div class="minis wide" id="sendModes" role="radiogroup" aria-label="何を送るか">
+      <button type="button" class="mini" role="radio" data-smode="inbox" aria-checked="true">間違えた問題</button>
+      <button type="button" class="mini" role="radio" data-smode="grade" aria-checked="false">採点してほしい</button>
+    </div>
     <form id="sendForm" class="card" novalidate>
-      <p class="note">間違えた問題を受け箱（study-inbox）に送ります。Claudeが写真を読んでAnkiのカードにするので、問題の写真は必ず入れてください。<span id="inboxCount"></span></p>
+      <p class="note" id="sendNote"></p>
+      <p class="note" id="inboxCount"></p>
+      <div id="gradeFields" class="view" style="gap:14px" hidden>
+        <div class="minis" id="gKinds" role="radiogroup" aria-label="何の答案か"><button type="button" class="mini" role="radio" data-gkind="exam" aria-checked="true">過去問</button><button type="button" class="mini" role="radio" data-gkind="other" aria-checked="false">そのほか</button></div>
+        <div id="gExamBox" class="view" style="gap:14px">
+          <div class="row2">
+            <div class="field"><label class="flabel" for="gExam">試験</label><select id="gExam"></select></div>
+            <div class="field"><label class="flabel" for="gSubj">科目</label><select id="gSubj"></select></div>
+          </div>
+          <div class="field"><label class="flabel" for="gLabel">年度・回</label><select id="gLabel"></select><input id="gLabelFree" type="text" placeholder="例：東大実戦模試 第1回" autocomplete="off" aria-label="年度・回の名前" hidden></div>
+          <div class="field"><span class="flabel">採点してほしい大問（選ばなければ全部）</span><div class="chips" id="gParts" aria-label="採点してほしい大問"></div></div>
+        </div>
+      </div>
       <div class="field"><span class="flabel">問題の写真 <em class="req">必須</em></span><label class="pick" for="ph-problem">写真を撮る・選ぶ</label><input id="ph-problem" type="file" accept="image/*" multiple data-kind="problem" hidden><div class="thumbs" id="th-problem"></div></div>
-      <div class="field"><span class="flabel">自分の解答の写真</span><label class="pick sub" for="ph-mine">写真を撮る・選ぶ</label><input id="ph-mine" type="file" accept="image/*" multiple data-kind="mine" hidden><div class="thumbs" id="th-mine"></div></div>
-      <div class="field"><span class="flabel">模範解答の写真</span><label class="pick sub" for="ph-answer">写真を撮る・選ぶ</label><input id="ph-answer" type="file" accept="image/*" multiple data-kind="answer" hidden><div class="thumbs" id="th-answer"></div></div>
-      <div class="field"><span class="flabel">科目</span><div class="chips" id="sendSubj" role="radiogroup" aria-label="科目"></div></div>
-      <div class="field"><label class="flabel" for="sendSource">出典</label><input id="sendSource" type="text" list="sourceList" placeholder="例：河野塾 数A 演習1-3" autocomplete="off"><datalist id="sourceList"></datalist></div>
-      <div class="field"><span class="flabel">間違えた原因（いくつでも）</span><div class="chips" id="sendReasons" aria-label="間違えた原因"></div></div>
-      <div class="field"><label class="flabel" for="sendMemo">メモ</label><textarea id="sendMemo" rows="3" placeholder="例：nが偶数のときの場合分けを忘れた"></textarea></div>
+      <div class="field"><span class="flabel"><span id="mineLabel">自分の解答の写真</span> <em class="req" id="mineReq" hidden>必須</em></span><label class="pick sub" for="ph-mine" id="minePick">写真を撮る・選ぶ</label><input id="ph-mine" type="file" accept="image/*" multiple data-kind="mine" hidden><div class="thumbs" id="th-mine"></div></div>
+      <div class="field"><span class="flabel">模範解答の写真<span id="answerHint" hidden>（あると採点が確かになる）</span></span><label class="pick sub" for="ph-answer">写真を撮る・選ぶ</label><input id="ph-answer" type="file" accept="image/*" multiple data-kind="answer" hidden><div class="thumbs" id="th-answer"></div></div>
+      <div class="field" id="sendSubjField"><span class="flabel">科目</span><div class="chips" id="sendSubj" role="radiogroup" aria-label="科目"></div></div>
+      <div class="field" id="sendSourceField"><label class="flabel" for="sendSource">出典</label><input id="sendSource" type="text" list="sourceList" placeholder="例：河野塾 数A 演習1-3" autocomplete="off"><datalist id="sourceList"></datalist></div>
+      <div class="field" id="sendReasonsField"><span class="flabel">間違えた原因（いくつでも）</span><div class="chips" id="sendReasons" aria-label="間違えた原因"></div></div>
+      <div class="field" id="gMinutesField" hidden><label class="flabel" for="gMinutes">かかった時間（分）</label><input id="gMinutes" type="number" inputmode="numeric" min="0" placeholder="例：25"></div>
+      <div class="field"><label class="flabel" for="sendMemo">メモ</label><textarea id="sendMemo" rows="2" placeholder="例：nが偶数のときの場合分けを忘れた"></textarea></div>
       <button type="submit" class="primary" id="sendBtn">受け箱に送る</button>
       <p class="msg" id="sendMsg" role="status"></p>
     </form>
@@ -92,6 +111,7 @@
       <button type="button" class="mini" role="tab" data-rec="time" aria-selected="true">勉強時間</button>
       <button type="button" class="mini" role="tab" data-rec="scores" aria-selected="false">過去問</button>
       <button type="button" class="mini" role="tab" data-rec="kouza" aria-selected="false">講座</button>
+      <button type="button" class="mini" role="tab" data-rec="saiten" aria-selected="false">採点</button>
     </div>
 
     <!-- 勉強時間 -->
@@ -179,6 +199,15 @@
       </div>
       <div id="kzCourse"></div>
       <p class="note">番号は河野塾の動画ファイル名の先頭番号と同じです。マナビスの講座名はファイル名（例：ハイレベル化学12）に合わせています。</p>
+    </div>
+    <!-- Claudeの採点 -->
+    <div class="view" id="rec-saiten" hidden>
+      <div class="card" id="saStatus"></div>
+      <div class="card" id="saNext" hidden></div>
+      <div class="chips" id="saFilter" role="radiogroup" aria-label="科目" hidden></div>
+      <div class="card" id="saTags" hidden></div>
+      <div class="card" id="saTrend" hidden></div>
+      <div class="card" id="saListCard" hidden><div class="chead"><span>採点の一覧</span></div><div id="saList"></div></div>
     </div>
   </section>
 
