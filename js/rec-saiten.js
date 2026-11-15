@@ -57,7 +57,7 @@ function trendHTML(rows, subject) {
   const grid = [0, 25, 50, 75, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${v}</text>`).join('');
   const line = pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
   const step = Math.max(1, Math.ceil(pts.length / 6));
-  const labels = xs.map((r, i) => (i % step === 0 || i === xs.length - 1) ? `<text x="${x(i).toFixed(1)}" y="${H - B + 16}" class="ax" text-anchor="middle">${when(r.createdAt)}</text>` : '').join('');
+  const labels = xs.map((r, i) => (i % step === 0 || i === xs.length - 1) ? `<text x="${x(i).toFixed(1)}" y="${H - B + 16}" class="ax" text-anchor="${xs.length > 1 && i === xs.length - 1 ? 'end' : xs.length > 1 && i === 0 ? 'start' : 'middle'}">${when(r.createdAt)}</text>` : '').join('');
   const tl = tg != null ? `<line x1="${L}" x2="${W - R}" y1="${y(tg)}" y2="${y(tg)}" class="tgt"/><text x="${W - R}" y="${y(tg) - 5}" class="tgtl" text-anchor="end">目標 ${TARGET[subject][0]}/${TARGET[subject][1]}</text>` : '';
   return head + `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="採点の得点率の推移">${grid}<path d="${line}" class="ln"/>${tl}${pts.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === pts.length - 1 ? 4.5 : 3}" class="${tg != null && v >= tg ? 'pt ok' : 'pt'}"/>`).join('')}${labels}</svg>
     <p class="note">縦軸は、採点した設問の満点に対する％（厳しめに付けた点）。横は答案を送った日。</p>`;

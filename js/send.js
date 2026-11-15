@@ -83,7 +83,7 @@ function renderMode() {
   $$('#sendModes [data-smode]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.smode === 'grade') === g)));
   $$('#gKinds [data-gkind]').forEach(b => b.setAttribute('aria-checked', String((b.dataset.gkind === 'other') === (ui.gKind === 'other'))));
   $('sendNote').textContent = g
-    ? '答案の写真を送ると、Claudeが採点基準（rules/saiten）で採点します。送ったあと、チャットで「採点して」と頼んでください。結果は「記録」→「採点」に出ます。'
+    ? '答案の写真を送って、チャットで「採点して」と頼むと、Claudeが採点します。結果は「記録」→「採点」に出ます。'
     : '間違えた問題を受け箱に送ります。Claudeが写真を読んでAnkiのカードにします。';
   $('gradeFields').hidden = !g; $('gExamBox').hidden = !exam; $('gMinutesField').hidden = !g;
   $('sendSubjField').hidden = exam; $('sendSourceField').hidden = exam; $('sendReasonsField').hidden = g;

@@ -58,12 +58,12 @@ function renderRun() {
       const {cur, next, nextDay, today} = nowAndNext(db.tt, now);
       if (cur) {
         slotHTML = slotBlock(cur, 'いまのコマ', slotState(db.tt, db.study.sessions, today, cur, now));
-        btns = `<button type="button" class="primary big" data-act="start-slot">始める</button><button type="button" class="tool" data-act="to-free">ほかの科目を計る</button>`;
+        btns = `<button type="button" class="primary big" data-act="start-slot">このコマを計る</button>`;
       } else {
         if (next) slotHTML = slotBlock(next, nextDay === today ? '次のコマ' : '次のコマ（あした）');
         else slotHTML = `<p class="note">この先のコマはありません。</p>`;
         const early = next && next.startMs - now <= EARLY_MS;
-        btns = (early ? `<button type="button" class="primary big" data-act="start-next">次のコマを早めに始める</button>` : '') + `<button type="button" class="${early ? 'tool' : 'primary'}" data-act="to-free">科目を選んで計る</button>`;
+        btns = early ? `<button type="button" class="primary big" data-act="start-next">次のコマを早めに始める</button>` : '';
       }
     }
   } else {
@@ -219,7 +219,7 @@ function renderSlots() {
   const rows = slotsFor(db.tt, today).map(s => ({s, x: slotState(db.tt, sessions, today, s, now)}));
   if (rows.length) {
     const ok = rows.filter(r => r.x.st === 'done' || r.x.st === 'run').length, ended = rows.filter(r => r.s.endMs <= now).length;
-    html += `<div class="chead"><span>今日のコマ</span><span class="num">${ok}<small>コマやった${ended ? `（終わった${ended}コマのうち）` : ''}・全${rows.length}コマ</small></span></div>
+    html += `<div class="chead"><span>今日のコマ</span><span class="num">${ok}<small>/ ${rows.length}コマ</small></span></div>
       <div class="daystrip" role="img" aria-label="今日のコマの進み具合">${rows.map(r => `<i data-st="${r.x.st}" style="--w:${r.s.full}" title="${slotLine(r.s)} ${esc(subjName(r.s.subjectId))}"></i>`).join('')}</div>
       <details class="fold slotfold" id="slotFold"${slotsOpen || rows.some(r => editing.has(keyOf(today, r.s.id))) ? ' open' : ''}><summary>コマの一覧と直し</summary><ul class="slots">${rows.map(r => slotRow(today, r.s, r.x)).join('')}</ul></details>`;
   } else {

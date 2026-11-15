@@ -4,8 +4,8 @@
 iPhone のホーム画面に追加して使う（GitHub Pages）。仕様は [SPEC.md](SPEC.md)。
 
 - 今日：計る（時間割／普通に計る）、今日のコマ、今日のノルマ、講座の次の1本
-- 送る：間違えた問題を study-inbox の `inbox/` に送る
-- 記録：勉強時間（グラフ）、過去問、講座
+- 送る：間違えた問題を study-inbox の `inbox/` に送る。「採点してほしい」に切り替えると、答案を `saiten/inbox/` に送る
+- 記録：勉強時間（グラフ）、過去問、講座、採点（Claudeの採点結果のまとめ）
 - 設定：鍵、時間割、知らせ、教材ノルマ、目標と科目、過去問の配点
 
 ## 記録の置き場所
@@ -19,6 +19,8 @@ iPhone のホーム画面に追加して使う（GitHub Pages）。仕様は [SP
 | `records/scores.json` | 過去問の得点 |
 | `records/timetable.json` | 時間割と、コマに付けた印（このアプリだけが使う） |
 | `inbox/<id>/` | 間違えた問題（写真と meta.json） |
+| `saiten/inbox/<id>/` | 採点してほしい答案（写真と meta.json）。Claudeが採点すると `saiten/done/<id>/` に移る |
+| `saiten/results.json` | 採点結果の一覧。Claudeの側（study-inbox の tools/saiten.py）が書き、このアプリは読むだけ。過去問の答案なら、アプリが点数を `records/scores.json` に入れる |
 
 ## 作り
 
