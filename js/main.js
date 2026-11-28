@@ -2,6 +2,7 @@
 import { $, $$, initToast, nav, unlockAudio } from './dom.js';
 import { ui, saveUI, onData, onStatus, sync, syncAll, ghReady, lastSyncAge, status } from './store.js';
 import * as today from './today.js';
+import * as plan from './plan.js';
 import * as send from './send.js';
 import * as recTime from './rec-time.js';
 import * as recScores from './rec-scores.js';
@@ -20,7 +21,7 @@ function renderRecord() {
   REC[ui.recTab].render();
 }
 function renderTab() {
-  if (ui.tab === 'today') today.render();
+  if (ui.tab === 'today') { plan.render(); today.render(); }
   else if (ui.tab === 'send') send.render();
   else if (ui.tab === 'record') renderRecord();
   else if (ui.tab === 'settings') settings.render();
@@ -45,7 +46,7 @@ nav.goto = show;
 
 function boot() {
   initToast();
-  today.init(); send.init(badges); recTime.init(); recScores.init(); recKouza.init(); recSaiten.init();
+  today.init(); plan.init(); send.init(badges); recTime.init(); recScores.init(); recKouza.init(); recSaiten.init();
   settings.init(ok => { badges(); if (ok) { syncAll(); send.flush(); } });
   $('tabbar').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   $('recTabs').addEventListener('click', e => { const b = e.target.closest('[data-rec]'); if (!b) return; ui.recTab = b.dataset.rec; saveUI(); renderRecord(); });
@@ -66,12 +67,12 @@ function boot() {
 
   show(ui.tab);
   $('sync').textContent = status.text;
-  syncAll().then(() => recSaiten.refresh(true));
+  syncAll().then(() => recSaiten.refresh(true)).then(() => plan.refresh(true)).then(ch => { if (ch && ui.tab === 'today') plan.render(); });
   window.addEventListener('online', () => sync(false));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     renderTab(); badges();
-    if (lastSyncAge() > 60000) syncAll().then(() => recSaiten.refresh(false)); // ほかの端末や前のアプリで付けた記録を取りに行く
+    if (lastSyncAge() > 60000) syncAll().then(() => recSaiten.refresh(false)).then(() => plan.refresh(false)).then(ch => { if (ch && ui.tab === 'today') plan.render(); }); // ほかの端末や前のアプリで付けた記録を取りに行く
   });
   setInterval(() => { if (ui.tab === 'today') today.tick(); else if (ui.tab === 'record') recScores.tick(); }, 500);
   setInterval(() => { checkAlerts(); badges(); }, 10000);

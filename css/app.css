@@ -392,3 +392,21 @@ details.slotfold>summary,#tdKouza details.fold>summary{padding:6px 0;font-size:.
 .deds li span:last-child{grid-column:1 / -1;color:var(--ink)}
 .nextbox ol,.nextlist{margin:4px 0 0;padding-left:1.4em;display:flex;flex-direction:column;gap:6px;font-size:.86rem;line-height:1.6}
 .nextlist .tag{margin-right:6px}
+
+/* 今日やること（Claudeが plan/plan.json に書く） */
+.plantitle{margin:0;font-size:.82rem;letter-spacing:.08em}
+ul.plan{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+ul.plan li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed var(--rule)}
+ul.plan li:last-child{border-bottom:0}
+.pchk{flex:none;width:24px;height:24px;margin-top:1px;border:1.5px solid var(--accent);border-radius:6px;background:transparent;padding:0;cursor:pointer;position:relative}
+.pchk[aria-checked="true"]{background:var(--accent)}
+.pchk[aria-checked="true"]::after{content:"";position:absolute;left:7px;top:3px;width:6px;height:11px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ptx{display:flex;flex-direction:column;gap:2px;font-size:.9rem;line-height:1.55;letter-spacing:.04em;min-width:0}
+.psj{display:flex;align-items:center;gap:6px;font-size:.74rem;color:var(--muted);letter-spacing:.12em}
+.psj small{font-family:var(--f-num);margin-left:4px}
+ul.plan li[data-done="true"] .ptx{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--rule)}
+details.planfold{border-bottom:0;padding:0}
+details.planfold>summary{padding:6px 0;font-size:.8rem;color:var(--muted);letter-spacing:.12em}
+.planmemo{display:flex;flex-direction:column;gap:14px;padding:4px 0 8px}
+.pms b{display:block;font-weight:500;font-size:.84rem;letter-spacing:.12em;margin-bottom:4px}
+.pms ul{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:3px;font-size:.8rem;line-height:1.6;letter-spacing:.04em}
